@@ -72,6 +72,8 @@ challenge_suite.py  自动建库挑战
 enrollment.py       API 调用与指纹采集
 codex_runner.py     Windows Codex CLI 发现、登录检查与隔离执行
 codex_routes.py     Codex 状态与单次挑战接口
+dsh_runner.py       DeepSeek Harness CLI 发现、状态检查与一次性执行
+dsh_routes.py       DeepSeek Harness 状态接口
 automatic_testing.py  API 与 Codex 共用的回答有效性判定
 rebuild_unified_bank.py  重建统一全局库
 data/               参考数据与指纹库

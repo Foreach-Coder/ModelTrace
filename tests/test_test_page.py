@@ -32,6 +32,20 @@ class TestPageTests(unittest.TestCase):
         self.assertIn('id="candy-result-rows"', html)
         self.assertIn('id="candy-answer-disclosure"', html)
 
+    def test_candy_page_offers_deepseek_harness_testing(self):
+        html = app.test_client().get("/").get_data(as_text=True)
+
+        self.assertIn('data-candy-mode="dsh"', html)
+        self.assertIn('id="candy-dsh"', html)
+        self.assertIn('id="candy-dsh-path"', html)
+        self.assertIn('id="candy-dsh-detect"', html)
+        self.assertIn('id="candy-dsh-runtime-status"', html)
+        self.assertIn('id="candy-dsh-rounds" type="number" min="1" max="50" value="5"', html)
+        self.assertIn('id="candy-dsh-timeout" type="number" min="30" max="1800" value="600"', html)
+        self.assertIn('id="candy-dsh-form"', html)
+        self.assertIn("DeepSeek Harness 自动测试", html)
+        self.assertNotIn('id="candy-dsh-model-select"', html)
+
     def test_model_test_page_offers_codex_automatic_testing(self):
         html = app.test_client().get("/").get_data(as_text=True)
 
@@ -270,6 +284,110 @@ globalThis.fetch = async (url, options) => {
 await import('./static/app.js');
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(typeof element('candy-api-form').handlers.submit, 'function', 'candy API form must register a submit handler');
+""" + scenario
+        completed = subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    def run_dsh_ui_scenario(self, scenario):
+        script = r"""
+import assert from 'node:assert/strict';
+const elements = new Map();
+function element(id) {
+  if (!elements.has(id)) elements.set(id, {
+    id, value: '', checked: false, hidden: true, open: false, textContent: '', innerHTML: '', className: '',
+    _disabled: false, style: {}, dataset: {}, handlers: {},
+    get disabled() { return this._disabled; },
+    set disabled(value) { this._disabled = Boolean(value); },
+    classList: { toggle() {} },
+    addEventListener(type, handler) { this.handlers[type] = handler; },
+    closest(selector) {
+      if (selector === '#codex-test-form button') return id.startsWith('codex-') ? this : null;
+      if (selector === '#candy-codex-form button') return id.startsWith('candy-codex-') ? this : null;
+      if (selector === '#candy-dsh-form button') return ['candy-dsh-detect', 'candy-dsh-start'].includes(id) ? this : null;
+      if (selector === '#codex-test-form') return id.startsWith('codex-') ? element('codex-test-form') : null;
+      if (selector === '#candy-codex-form') return id.startsWith('candy-codex-') ? element('candy-codex-form') : null;
+      if (selector === '#candy-dsh-form') return id.startsWith('candy-dsh-') ? element('candy-dsh-form') : null;
+      return null;
+    },
+    scrollIntoView() {},
+  });
+  return elements.get(id);
+}
+const modelControls = ['codex-path', 'codex-model', 'codex-reasoning-effort', 'codex-use-user-config',
+  'codex-detect', 'codex-model-toggle', 'codex-model-refresh', 'codex-submit', 'api-submit'].map(element);
+const candyControls = ['candy-api-base', 'candy-api-key', 'candy-api-model', 'candy-api-format',
+  'candy-api-temperature', 'candy-api-reasoning-effort', 'candy-api-rounds', 'candy-api-timeout', 'candy-api-start',
+  'candy-codex-path', 'candy-codex-model', 'candy-codex-reasoning-effort',
+  'candy-codex-use-user-config', 'candy-codex-detect', 'candy-codex-model-toggle',
+  'candy-codex-model-refresh', 'candy-codex-rounds', 'candy-codex-timeout', 'candy-codex-start',
+  'candy-dsh-path', 'candy-dsh-detect', 'candy-dsh-rounds', 'candy-dsh-timeout', 'candy-dsh-start'].map(element);
+globalThis.window = {
+  DEFAULT_BANK_ID: 'bank', BANK_SUMMARIES: {bank: {label: 'Test', models: []}},
+  UNIFIED_SUMMARY: {model_count: 0},
+  localStorage: {getItem: () => null, setItem() {}},
+  setTimeout, setInterval, clearInterval,
+};
+const testNav = element('test-nav'); testNav.dataset.workspace = 'test';
+const candyNav = element('candy-nav'); candyNav.dataset.workspace = 'candy';
+const libraryNav = element('library-nav'); libraryNav.dataset.workspace = 'library';
+const candyApiTab = element('candy-api-tab'); candyApiTab.dataset.candyMode = 'api';
+const candyCodexTab = element('candy-codex-tab'); candyCodexTab.dataset.candyMode = 'codex';
+const dshTab = element('dsh-tab'); dshTab.dataset.candyMode = 'dsh';
+const candyPanels = ['candy-api', 'candy-codex', 'candy-dsh'].map(element);
+globalThis.document = {
+  getElementById: element,
+  querySelectorAll: selector => {
+    if (selector === '[data-workspace]') return [testNav, candyNav, libraryNav];
+    if (selector === '[data-test-mode]') return [];
+    if (selector === '[data-candy-mode]') return [candyApiTab, candyCodexTab, dshTab];
+    if (selector === '#workspace-candy .mode-panel') return candyPanels;
+    if (selector.startsWith('#api-test-form')) return modelControls;
+    if (selector.startsWith('#candy-api-form')) return candyControls;
+    return [];
+  },
+};
+const question = {question_id: 'candy-v1', title: '糖果题', prompt: '题目 <final-answer>整数</final-answer>'};
+const statusRequests = [];
+const probePayloads = [];
+const queuedStatuses = [];
+function queueStatus(overrides = {}) {
+  queuedStatuses.push({
+    available: true, signed_in: true, path: 'C:/dsh/dsh.cmd', source: 'desktop',
+    version: '0.2.1-rc.2',
+    model: {provider: 'deepseek-account', model: 'deepseek-flash', reasoning_effort: 'max'},
+    error: '', ...overrides,
+  });
+}
+const tick = () => new Promise(resolve => setImmediate(resolve));
+globalThis.fetch = async (url, options) => {
+  if (url === '/api/challenges') return {ok: true, status: 200, json: async () => ({challenges: []})};
+  if (url === '/api/candy/question') return {ok: true, status: 200, json: async () => question};
+  if (url === '/api/dsh/status') {
+    statusRequests.push(JSON.parse(options.body));
+    if (!queuedStatuses.length) throw new Error('unexpected DSH status request');
+    return {ok: true, status: 200, json: async () => queuedStatuses.shift()};
+  }
+  if (url === '/api/candy/dsh/probe') {
+    probePayloads.push(JSON.parse(options.body));
+    return {ok: true, status: 200, json: async () => ({question_id: 'candy-v1', status: 'correct',
+      answer: '过程 <final-answer>21</final-answer>', final_answer: 21, grading_reason: '答案正确',
+      usage: {input_tokens: 10, output_tokens: 5, reasoning_tokens: 0},
+      elapsed_seconds: 1, tps: 2.5, error: null})};
+  }
+  throw new Error(`Unexpected URL: ${url}`);
+};
+await import('./static/app.js');
+await tick();
+assert.equal(typeof element('candy-dsh-form').handlers.submit, 'function',
+  'the DSH form must register a submit handler');
 """ + scenario
         completed = subprocess.run(
             ["node", "--input-type=module", "-e", script],
@@ -762,6 +880,90 @@ assert.deepEqual(seenQuestionIds, ['candy-v2', 'candy-v3', 'candy-v4', 'candy-v5
 assert.equal((element('candy-result-rows').innerHTML.match(/未执行/g) || []).length, 2);
 """)
 
+
+    def test_dsh_tab_initializes_status_line_and_fills_detected_path(self):
+        self.run_dsh_ui_scenario(r"""
+queueStatus();
+dshTab.handlers.click();
+assert.equal(statusRequests.length, 1, 'activating the DSH tab must trigger one status request');
+assert.deepEqual(statusRequests[0], {dsh_path: ''}, 'tab activation must auto-discover with an empty path');
+assert.equal(element('candy-dsh-runtime-status').className, 'message working');
+assert.equal(element('candy-dsh-runtime-status').hidden, false);
+assert.equal(element('candy-dsh-detect').disabled, true, 'detection must disable the DSH controls');
+await tick();
+assert.equal(element('candy-dsh-path').value, 'C:/dsh/dsh.cmd',
+  'the detected runtime path must be written back to the path input');
+assert.equal(element('candy-dsh-runtime-status').textContent,
+  '来源：桌面版 · 版本：0.2.1-rc.2 · 模型：deepseek-account / deepseek-flash · 推理强度 max · 登录：已保存');
+assert.equal(element('candy-dsh-runtime-status').className, 'message success');
+assert.equal(element('candy-dsh-detect').disabled, false);
+assert.equal(probePayloads.length, 0, 'tab initialization must not run a probe');
+""")
+
+    def test_dsh_manual_path_probe_payload_and_batch_labels(self):
+        self.run_dsh_ui_scenario(r"""
+const path = element('candy-dsh-path');
+path.value = 'C:\\custom\\dsh.cmd';
+path.handlers.input();
+element('candy-dsh-rounds').value = '1';
+element('candy-dsh-timeout').value = '600';
+queueStatus({source: 'manual', path: 'C:\\custom\\dsh.cmd'});
+const run = element('candy-dsh-form').handlers.submit({preventDefault() {}});
+await tick();
+assert.deepEqual(statusRequests, [{dsh_path: 'C:\\custom\\dsh.cmd'}],
+  'the preflight must probe the manually entered path');
+await run;
+assert.equal(probePayloads.length, 1);
+const payload = probePayloads[0];
+assert.deepEqual(Object.keys(payload).sort(), ['dsh_path', 'question_id', 'timeout_seconds'],
+  'the DSH probe payload must contain exactly the DSH fields, question id, and timeout');
+assert.equal(payload.dsh_path, 'C:\\custom\\dsh.cmd', 'the probe must use the hand-entered path');
+assert.notEqual(payload.dsh_path, '', 'a manual path must not be submitted as automatic mode');
+assert.equal(payload.question_id, 'candy-v1');
+assert.equal(payload.timeout_seconds, 600);
+assert.equal(element('candy-batch-title').textContent, 'DeepSeek Harness 糖果测试');
+assert.match(element('candy-batch-config').textContent, /^DeepSeek Harness · /);
+assert.match(element('candy-batch-config').textContent, /deepseek-account \/ deepseek-flash/);
+assert.match(element('candy-result-rows').innerHTML, /&lt;final-answer&gt;21&lt;\/final-answer&gt;/);
+assert.doesNotMatch(element('candy-result-rows').innerHTML, /<final-answer>21/);
+""")
+
+    def test_dsh_automatic_probe_uses_empty_path_and_batch_labels(self):
+        self.run_dsh_ui_scenario(r"""
+element('candy-dsh-rounds').value = '1';
+element('candy-dsh-timeout').value = '600';
+queueStatus();
+const run = element('candy-dsh-form').handlers.submit({preventDefault() {}});
+await tick();
+assert.deepEqual(statusRequests, [{dsh_path: ''}],
+  'an untouched path input must be submitted in automatic mode');
+await run;
+assert.equal(probePayloads.length, 1);
+assert.deepEqual(Object.keys(probePayloads[0]).sort(), ['dsh_path', 'question_id', 'timeout_seconds']);
+assert.deepEqual(probePayloads[0], {dsh_path: '', question_id: 'candy-v1', timeout_seconds: 600});
+assert.equal(element('candy-batch-title').textContent, 'DeepSeek Harness 糖果测试');
+assert.equal(element('candy-batch-config').textContent,
+  'DeepSeek Harness · deepseek-account / deepseek-flash · 推理强度 max');
+""")
+
+    def test_dsh_signed_out_runtime_still_runs_one_probe(self):
+        self.run_dsh_ui_scenario(r"""
+element('candy-dsh-rounds').value = '1';
+element('candy-dsh-timeout').value = '600';
+queueStatus({signed_in: false});
+const run = element('candy-dsh-form').handlers.submit({preventDefault() {}});
+await tick();
+assert.deepEqual(statusRequests, [{dsh_path: ''}]);
+assert.equal(element('candy-dsh-runtime-status').textContent,
+  '来源：桌面版 · 版本：0.2.1-rc.2 · 模型：deepseek-account / deepseek-flash · 推理强度 max · 登录：未检测到');
+assert.equal(element('candy-dsh-runtime-status').className, 'message error',
+  'a missing login must be surfaced as a warning');
+await run;
+assert.equal(probePayloads.length, 1,
+  'a signed-out runtime must not block the batch; exactly one round must be probed');
+assert.deepEqual(probePayloads[0], {dsh_path: '', question_id: 'candy-v1', timeout_seconds: 600});
+assert.match(element('candy-summary').textContent, /已完成 1\/1/);
+""")
 
 if __name__ == "__main__":
     unittest.main()

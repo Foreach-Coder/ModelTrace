@@ -43,6 +43,15 @@ const codexUis = {
   },
 };
 
+const dshUis = {
+  candy: {
+    initialized: false, manualPath: false, statusBusy: false, path: "candy-dsh-path",
+    detect: "candy-dsh-detect", runtimeStatus: "candy-dsh-runtime-status",
+    form: "candy-dsh-form",
+  },
+};
+let dshModelLabel = "DSH 默认模型";
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;",
@@ -81,6 +90,7 @@ function activateCandyMode(name) {
   document.querySelectorAll("[data-candy-mode]").forEach((item) => item.classList.toggle("active", item.dataset.candyMode === name));
   document.querySelectorAll("#workspace-candy .mode-panel").forEach((item) => item.classList.toggle("active", item.id === `candy-${name}`));
   if (name === "codex" && !codexUis.candy.initialized) initializeCodex("candy");
+  if (name === "dsh" && !dshUis.candy.initialized) initializeDsh();
 }
 
 async function loadChallenges() {
@@ -240,10 +250,11 @@ function updateAutomaticControls() {
         || (codexUis.test.statusBusy && element.closest("#codex-test-form"))
         || (codexUis.test.modelsBusy && [codexUis.test.useUserConfig, codexUis.test.modelToggle, codexUis.test.modelRefresh].includes(element.id));
     });
-  document.querySelectorAll("#candy-api-form input, #candy-api-form select, #candy-api-form button, #candy-codex-form input, #candy-codex-form select, #candy-codex-form button")
+  document.querySelectorAll("#candy-api-form input, #candy-api-form select, #candy-api-form button, #candy-codex-form input, #candy-codex-form select, #candy-codex-form button, #candy-dsh-form input, #candy-dsh-form select, #candy-dsh-form button")
     .forEach((element) => {
       element.disabled = candyPreparing || candyTesting || automaticTesting
         || (codexUis.candy.statusBusy && element.closest("#candy-codex-form"))
+        || (dshUis.candy.statusBusy && element.closest("#candy-dsh-form"))
         || (codexUis.candy.modelsBusy && [codexUis.candy.useUserConfig, codexUis.candy.modelToggle, codexUis.candy.modelRefresh].includes(element.id));
     });
   if (byId("candy-api-format").value !== "openai") {
@@ -330,6 +341,43 @@ function initializeCodex(kind = "test") {
   byId(ui.useUserConfig).checked = preferences.useUserConfig;
   ui.manualPath = Boolean(preferences.manualPath);
   return detectCodex(preferences.manualPath, ui.manualPath, true, kind);
+}
+
+async function detectDsh() {
+  const ui = dshUis.candy;
+  if (ui.statusBusy) return false;
+  ui.statusBusy = true;
+  updateAutomaticControls();
+  setMessage(byId(ui.runtimeStatus), "正在检查 DSH 路径、版本与模型……", "working");
+  try {
+    const status = await requestJson("/api/dsh/status", {
+      dsh_path: ui.manualPath ? byId(ui.path).value.trim() : "",
+    });
+    if (status.available) byId(ui.path).value = status.path;
+    const sources = { desktop: "桌面版", environment: "环境变量", path: "PATH", manual: "手动路径" };
+    const model = status.model
+      ? `${status.model.provider} / ${status.model.model}${status.model.reasoning_effort ? ` · 推理强度 ${status.model.reasoning_effort}` : ""}`
+      : "DSH 默认模型";
+    dshModelLabel = model;
+    if (!status.available) {
+      setMessage(byId(ui.runtimeStatus), status.error || "DeepSeek Harness 不可用", "error");
+      return false;
+    }
+    const details = `来源：${sources[status.source] || status.source} · 版本：${status.version} · 模型：${model} · 登录：${status.signed_in ? "已保存" : "未检测到"}`;
+    setMessage(byId(ui.runtimeStatus), details, status.signed_in ? "success" : "error");
+    return true;
+  } catch (error) {
+    setMessage(byId(ui.runtimeStatus), error.message, "error");
+    return false;
+  } finally {
+    ui.statusBusy = false;
+    updateAutomaticControls();
+  }
+}
+
+function initializeDsh() {
+  dshUis.candy.initialized = true;
+  return detectDsh();
 }
 
 async function testAutomatically(event, options) {
@@ -487,6 +535,14 @@ function candyConfiguration(kind) {
       payload,
     };
   }
+  if (kind === "dsh") {
+    return {
+      rounds, timeoutSeconds,
+      summary: `DeepSeek Harness · ${dshModelLabel}`,
+      endpoint: "/api/candy/dsh/probe",
+      payload: { dsh_path: dshUis.candy.manualPath ? byId("candy-dsh-path").value.trim() : "" },
+    };
+  }
   const model = byId("candy-codex-model").value.trim();
   if (!/^[A-Za-z0-9._/:-]{1,128}$/.test(model)) {
     throw new Error("Codex 模型必须是有效的模型标识，最多 128 个字符");
@@ -524,6 +580,11 @@ async function startCandyBatch(event, kind) {
       configuration.payload.codex_path = byId(ui.path).value.trim();
       saveCodexPreferences("candy");
     }
+    if (kind === "dsh") {
+      if (dshUis.candy.statusBusy || !await detectDsh()) return;
+      configuration.payload.dsh_path = dshUis.candy.manualPath ? byId("candy-dsh-path").value.trim() : "";
+      configuration.summary = `DeepSeek Harness · ${dshModelLabel}`;
+    }
     const question = await loadCandyQuestion();
     if (!question) return;
     if (!candyPreparing || automaticTesting || candyTesting) return;
@@ -538,7 +599,8 @@ async function startCandyBatch(event, kind) {
       plannedRounds: configuration.rounds, results: [], summary: null,
     };
     setMessage(byId("candy-message"), "");
-    byId("candy-batch-title").textContent = `${kind === "api" ? "API" : "Codex"} 糖果测试`;
+    const titles = { api: "API", codex: "Codex", dsh: "DeepSeek Harness" };
+    byId("candy-batch-title").textContent = `${titles[kind]} 糖果测试`;
     byId("candy-batch-config").textContent = configuration.summary;
     byId("candy-batch-question").textContent = questionSnapshot.prompt;
     byId("candy-results").hidden = false;
@@ -773,6 +835,19 @@ byId("candy-codex-path").addEventListener("blur", (event) => {
   if (!automaticTesting && !candyTesting && codexUis.candy.manualPath) {
     detectCodex(byId("candy-codex-path").value.trim(), true, true, "candy");
   }
+});
+byId("candy-dsh-form").addEventListener("submit", (event) => startCandyBatch(event, "dsh"));
+byId("candy-dsh-detect").addEventListener("click", () => {
+  byId("candy-dsh-path").value = "";
+  dshUis.candy.manualPath = false;
+  return detectDsh();
+});
+byId("candy-dsh-path").addEventListener("input", () => {
+  dshUis.candy.manualPath = Boolean(byId("candy-dsh-path").value.trim());
+});
+byId("candy-dsh-path").addEventListener("blur", (event) => {
+  if (event.relatedTarget?.closest("#candy-dsh-form button")) return;
+  if (!automaticTesting && !candyTesting) detectDsh();
 });
 byId("auto-enrollment").addEventListener("submit", enrollAutomatically);
 byId("show-create-bank").addEventListener("click", () => { byId("create-bank-form").hidden = !byId("create-bank-form").hidden; });

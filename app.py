@@ -10,6 +10,7 @@ from flask import Flask, jsonify, render_template, request
 from automatic_testing import evaluate_probe
 from candy_routes import candy_blueprint
 from codex_routes import codex_blueprint
+from dsh_routes import dsh_blueprint
 from enrollment import bank_summary, enroll_automatic, request_completion, test_automatic
 from fingerprint import analyze_global_outputs, generate_challenges, load_bank
 from bank_builder import build_bank, read_rows
@@ -18,6 +19,7 @@ from bank_builder import build_bank, read_rows
 app = Flask(__name__)
 app.register_blueprint(codex_blueprint)
 app.register_blueprint(candy_blueprint)
+app.register_blueprint(dsh_blueprint)
 PROJECT = Path(__file__).resolve().parent
 CUSTOM_BANKS_FILE = PROJECT / "data" / "custom_banks.json"
 UNIFIED_BANK_FILE = PROJECT / "data" / "unified_bank.json"

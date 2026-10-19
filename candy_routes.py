@@ -10,6 +10,7 @@ from flask import Blueprint, jsonify, request
 from candy_testing import DEFAULT_TIMEOUT_SECONDS, build_candy_result, question_payload
 from completion_errors import StructuredCompletionError
 from codex_runner import request_codex_completion_result
+from dsh_runner import request_dsh_completion_result
 from enrollment import request_completion_result
 
 
@@ -159,4 +160,22 @@ def candy_codex_probe():
     return _timed_probe(lambda: request_codex_completion_result(
         codex_path=codex_path, model=model, reasoning_effort=reasoning_effort,
         prompt=question["prompt"], timeout=timeout, use_user_config=use_user_config,
+    ))
+
+
+@candy_blueprint.post("/api/candy/dsh/probe")
+def candy_dsh_probe():
+    try:
+        payload, question_id, timeout = _probe_payload()
+        dsh_path = payload.get("dsh_path", "")
+        if not isinstance(dsh_path, str):
+            raise ValueError("dsh_path 必须是字符串")
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+
+    question = question_payload()
+    if question_id != question["question_id"]:
+        return jsonify({"error": "题目版本已变更，请重新获取题目后开始测试"}), 409
+    return _timed_probe(lambda: request_dsh_completion_result(
+        dsh_path=dsh_path.strip(), prompt=question["prompt"], timeout=timeout,
     ))
