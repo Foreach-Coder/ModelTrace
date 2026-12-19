@@ -31,7 +31,7 @@ export function writeCodexPreferences(storage, preferences) {
   storage.setItem(PREFERENCES_KEY, JSON.stringify(normalizedPreferences(preferences)));
 }
 
-export async function collectAutomaticOutputs({ challenges, configuration, probe, target, onProgress }) {
+export async function collectAutomaticOutputs({ challenges, configuration, probe, target, onProgress, concurrency = 1 }) {
   const states = challenges.map(() => "pending");
   const outputs = [];
   const errors = [];
@@ -47,7 +47,7 @@ export async function collectAutomaticOutputs({ challenges, configuration, probe
   };
 
   report("准备调用模型");
-  for (let index = 0; index < challenges.length && outputs.length < target; index += 1) {
+  const runProbe = async (index) => {
     const challenge = challenges[index];
     states[index] = "working";
     report(`正在进行第 ${index + 1} 次尝试，等待模型完整输出……`);
@@ -73,6 +73,19 @@ export async function collectAutomaticOutputs({ challenges, configuration, probe
       states[index] = "error";
     }
     report(`当前已有 ${outputs.length}/${target} 份有效回答`);
+  }
+
+  const limit = Math.min(target, Math.max(1, Math.floor(Number(concurrency)) || 1));
+  let nextIndex = 0;
+  const inFlight = new Set();
+  while (nextIndex < challenges.length || inFlight.size) {
+    while (nextIndex < challenges.length && inFlight.size < limit && outputs.length + inFlight.size < target) {
+      const index = nextIndex++;
+      const task = runProbe(index).finally(() => inFlight.delete(task));
+      inFlight.add(task);
+    }
+    if (!inFlight.size) break;
+    await Promise.race(inFlight);
   }
 
   if (outputs.length === target) {

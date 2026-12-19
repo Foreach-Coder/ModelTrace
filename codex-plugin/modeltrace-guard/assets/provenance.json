@@ -3,12 +3,12 @@
   "normalization": "UTF-8 with LF line endings",
   "bankPath": "data/unified_bank.json",
   "scorerPath": "static/fingerprint-core.js",
-  "bankSha256": "b3800f0da7056b8ce0bb443e3979ba9426a6e318dd874fdc57d8f894fc8201c4",
-  "scorerSha256": "83fa5bd611e18f8339122582335123c8ea168ed242298bb31f4e363abeeb6e4a",
-  "bankBuiltAt": "2026-10-19T08:59:23.091854+00:00",
-  "modelCount": 26,
+  "bankSha256": "bdb18195a11e780636b7db369846384ff21ae5bfea83f467b6fbc42e17d0e3ef",
+  "scorerSha256": "41d2db86d6a9cf6b1e8a4b6e57bf334279babcd2cecfd9c4800fe3e7a8bf72f8",
+  "bankBuiltAt": "2026-12-19T15:03:58.195203+00:00",
+  "modelCount": 30,
   "sameContextCalibrated": false,
   "multilingualCalibrated": false,
   "sharedStylesPath": "static/styles.css",
-  "sharedStylesSha256": "c1bc4957add8a2951805ce0443536e14c6400ea605f813dcda3e9a7cfe0d23c9"
+  "sharedStylesSha256": "e1ceec932b14832a19bdbad28941f143d4572552fd0f83e799168626ed4fcf92"
 }

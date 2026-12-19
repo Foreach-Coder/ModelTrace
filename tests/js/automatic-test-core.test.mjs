@@ -152,3 +152,23 @@ test("Codex preferences persist only the manual override supplied by the UI", ()
     useUserConfig: true,
   });
 });
+
+
+test("parallel probes respect the limit and refill failed slots without exceeding the target", async () => {
+  const pending = [];
+  const run = collectAutomaticOutputs({ challenges, configuration: {}, target: 3, concurrency: 2,
+    probe: () => new Promise(resolve => pending.push(resolve)), onProgress: () => {} });
+  assert.equal(pending.length, 2);
+  pending[0]({ accepted: false, parsed_numbers: 0, minimum_numbers: 80 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 3);
+  pending[1]({ accepted: true, text: "a" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(pending.length, 4);
+  pending[2]({ accepted: true, text: "b" });
+  pending[3]({ accepted: true, text: "c" });
+  const result = await run;
+  assert.equal(pending.length, 4);
+  assert.equal(result.outputs.length, 3);
+  assert.deepEqual(result.states, ["invalid", "done", "done", "done", "skipped", "skipped"]);
+});
