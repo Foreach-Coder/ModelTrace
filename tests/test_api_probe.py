@@ -2,7 +2,9 @@ import io
 import json
 import unittest
 import urllib.error
+from email.message import Message
 from unittest.mock import patch
+from urllib.response import addinfourl
 
 import enrollment
 from app import app
@@ -422,6 +424,148 @@ class ApiProbeRouteTests(unittest.TestCase):
                 "accepted": True,
             },
         )
+
+
+class ApiProbeDiagnosticTests(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    def probe(self, api_key="fixture-secret"):
+        return self.client.post("/api/test/probe", json={
+            "base_url": "http://127.0.0.1:8080/v1", "api_key": api_key,
+            "api_model": "fixture-model", "temperature": None,
+            "prompt": "generate", "expected_count": 100,
+        })
+
+    @staticmethod
+    def upstream_response(body, status=200, content_type="application/json"):
+        headers = Message()
+        if content_type is not None:
+            headers["Content-Type"] = content_type
+        return addinfourl(io.BytesIO(body), headers, "http://127.0.0.1:8080/v1", status)
+
+    @patch("enrollment.urllib.request.urlopen")
+    def test_invalid_json_errors_expose_upstream_metadata_and_response_start(self, urlopen):
+        cases = (
+            (b"", 204, None, "空响应"),
+            (b"<html>Sign in</html>", 200, "text/html; charset=utf-8", "<html>Sign in"),
+            (b'data: {"choices": []}\n\ndata: [DONE]\n', 200, "text/event-stream", "data:"),
+            (b'not JSON', 200, "application/json", "not JSON"),
+            (b'\xffinvalid UTF-8', 200, "application/octet-stream", "invalid UTF-8"),
+        )
+        for body, status, content_type, preview in cases:
+            with self.subTest(status=status, content_type=content_type, body=body):
+                urlopen.side_effect = lambda *args, **kwargs: self.upstream_response(
+                    body, status, content_type)
+                response = self.probe()
+                self.assertEqual(response.status_code, 502)
+                message = response.get_json()["error"]
+                self.assertIn(f"HTTP {status}", message)
+                self.assertIn(f"Content-Type: {content_type or '未提供'}", message)
+                self.assertIn("响应开头：", message)
+                self.assertIn(preview, message)
+                self.assertNotIn("Expecting value", message)
+
+    @patch("enrollment.urllib.request.urlopen")
+    def test_http_errors_include_response_details_and_redact_credentials(self, urlopen):
+        def denied(*args, **kwargs):
+            raise urllib.error.HTTPError(
+                "http://127.0.0.1:8080/v1", 403, "Forbidden", {"Content-Type": "text/html"},
+                io.BytesIO(b'<html>Denied fixture-secret; token=proxy-private-token</html>'),
+            )
+        urlopen.side_effect = denied
+
+        response = self.probe()
+        self.assertEqual(response.status_code, 502)
+        message = response.get_json()["error"]
+        for expected in ("HTTP 403", "Content-Type: text/html", "响应开头：", "<html>Denied"):
+            self.assertIn(expected, message)
+        self.assertNotIn("fixture-secret", message)
+        self.assertNotIn("proxy-private-token", message)
+
+    @patch("enrollment.urllib.request.urlopen")
+    def test_response_previews_redact_common_credentials_and_control_sequences(self, urlopen):
+        cases = (
+            (b'Bearer bearer-private-value', "bearer-private-value"),
+            (b'api_key=api-private-value', "api-private-value"),
+            (b'{"access_token":"access-private-value"', "access-private-value"),
+            (b'{"password":"password-private-value"', "password-private-value"),
+            (b'{"token":"escaped-\\\"private-value"', "private-value"),
+            (b'{"token":"unterminated-private-token', "unterminated-private-token"),
+            (b"token='unterminated-private-token", "unterminated-private-token"),
+            (b'sk-private-key-that-was-not-the-request-key', "sk-private-key"),
+        )
+        for body, secret in cases:
+            with self.subTest(secret=secret):
+                urlopen.side_effect = lambda *args, **kwargs: self.upstream_response(
+                    b'\x1b[31m' + body + b'\n\r\t\x00', content_type="text/plain")
+                response = self.probe()
+                self.assertEqual(response.status_code, 502)
+                message = response.get_json()["error"]
+                self.assertNotIn(secret, message)
+                self.assertIn("[REDACTED]", message)
+                self.assertNotRegex(message, r"[\x00-\x1f\x7f]")
+                self.assertNotIn("[31m", message)
+
+    @patch("enrollment.urllib.request.urlopen")
+    def test_response_preview_redacts_before_truncating_at_a_secret_boundary(self, urlopen):
+        api_key = "PRIVATE-KEY-START-" + "a" * 400
+        body = ("x" * 290 + api_key + "TAIL-TO-BE-OMITTED").encode()
+        urlopen.side_effect = lambda *args, **kwargs: self.upstream_response(body)
+
+        response = self.probe(api_key=api_key)
+        self.assertEqual(response.status_code, 502)
+        message = response.get_json()["error"]
+        self.assertIn("[REDACTED]", message)
+        self.assertNotIn("PRIVATE-KEY-START", message)
+        self.assertNotIn("TAIL-TO-BE-OMITTED", message)
+        self.assertNotIn("x" * 301, message)
+        self.assertLess(len(message), 1000)
+
+    @patch("enrollment.urllib.request.urlopen")
+    def test_content_type_and_http_reason_are_redacted_too(self, urlopen):
+        def denied(*args, **kwargs):
+            raise urllib.error.HTTPError(
+                "http://127.0.0.1:8080/v1", 403, "Bearer reason-private-value",
+                {"Content-Type": "text/plain; token=header-private-value"}, io.BytesIO(b""),
+            )
+        urlopen.side_effect = denied
+
+        message = self.probe().get_json()["error"]
+        self.assertIn("HTTP 403", message)
+        self.assertIn("Content-Type: text/plain", message)
+        self.assertNotIn("reason-private-value", message)
+        self.assertNotIn("header-private-value", message)
+
+    @patch("enrollment.urllib.request.urlopen")
+    def test_auto_detection_retains_diagnostics_from_both_protocols(self, urlopen):
+        def reply(request, **kwargs):
+            if request.full_url.endswith("/chat/completions"):
+                return self.upstream_response(b"<html>OpenAI login</html>", content_type="text/html")
+            return self.upstream_response(b"data: Anthropic stream", content_type="text/event-stream")
+        urlopen.side_effect = reply
+
+        response = self.probe()
+        self.assertEqual(response.status_code, 502)
+        message = response.get_json()["error"]
+        for expected in ("openai:", "anthropic:", "text/html", "OpenAI login", "text/event-stream", "Anthropic stream"):
+            self.assertIn(expected, message)
+
+    @patch("enrollment.urllib.request.urlopen")
+    def test_auto_detection_can_recover_after_an_openai_non_json_response(self, urlopen):
+        numbers = ",".join(str(value) for value in range(1, 81))
+        def reply(request, **kwargs):
+            if request.full_url.endswith("/chat/completions"):
+                return self.upstream_response(b"<html>Not the API</html>", content_type="text/html")
+            payload = anthropic_response()
+            payload["content"] = [{"type": "text", "text": numbers}]
+            return self.upstream_response(json.dumps(payload).encode())
+        urlopen.side_effect = reply
+
+        response = self.probe()
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["accepted"])
+        self.assertEqual(response.get_json()["text"], numbers)
 
 
 if __name__ == "__main__":

@@ -208,6 +208,47 @@ def _compact_upstream_error(details: str, fallback: str) -> str:
     return text[:500]
 
 
+def _redacted_upstream_text(text: str, api_key: str) -> str:
+    """Redact the complete diagnostic before any caller truncates its preview."""
+    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
+    if api_key:
+        for secret in (api_key, json.dumps(api_key)[1:-1],
+                       json.dumps(api_key, ensure_ascii=False)[1:-1]):
+            text = text.replace(secret, "[REDACTED]")
+    text = re.sub(r'''(?i)\bBearer\s+[^\s,;"'<>]+''', "Bearer [REDACTED]", text)
+    text = re.sub(r"(?i)\bBasic\s+[A-Za-z0-9+/=]+", "Basic [REDACTED]", text)
+    text = re.sub(
+        r'''(?i)(["']?\b(?:api[_-]?key|x[_-]api[_-]?key|access[_-]?token|'''
+        r'''refresh[_-]?token|id[_-]?token|token|authorization|password|passwd|'''
+        r'''client[_-]?secret|secret|cookie|set[_-]?cookie)["']?\s*[:=]\s*)'''
+        r'''("(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|[^\s,;<>"']+)''',
+        lambda match: match[1] + (
+            match[2][0] + "[REDACTED]" + match[2][0]
+            if match[2][0] in "\"'" else "[REDACTED]"
+        ),
+        text,
+    )
+    text = re.sub(r"\bsk-[A-Za-z0-9_-]+", "[REDACTED]", text)
+    text = re.sub(r"[\x00-\x1f\x7f]", " ", text)
+    return " ".join(text.split())
+
+
+def _upstream_response_error(reason: str, response, body: bytes, api_key: str) -> str:
+    status = getattr(response, "status", None)
+    if type(status) is not int:
+        status = "未知"
+    headers = getattr(response, "headers", None)
+    content_type = headers.get("Content-Type", "") if headers is not None else ""
+    content_type = _redacted_upstream_text(str(content_type), api_key)[:120] or "未提供"
+    preview = _redacted_upstream_text(body.decode("utf-8", errors="replace"), api_key)
+    if len(preview) > 300:
+        preview = preview[:300] + "…"
+    return (
+        f"HTTP {status}: {_redacted_upstream_text(reason, api_key)}；"
+        f"Content-Type: {content_type}；响应开头：{preview or '空响应'}"
+    )
+
+
 def _request_completion_payload(
     base_url: str,
     api_key: str,
@@ -261,18 +302,27 @@ def _request_completion_payload(
         request = urllib.request.Request(url, data=body, headers=headers, method="POST")
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
-                payload = json.loads(response.read().decode("utf-8"))
+                response_body = response.read()
+                try:
+                    payload = json.loads(response_body.decode("utf-8"))
+                except (json.JSONDecodeError, UnicodeDecodeError) as error:
+                    raise RuntimeError(_upstream_response_error(
+                        "上游响应不是有效的 UTF-8 JSON", response, response_body, api_key,
+                    )) from error
             break
         except urllib.error.HTTPError as error:
-            details = error.read().decode("utf-8", errors="replace").strip()
-            message = _compact_upstream_error(details, error.reason)
-            if api_key:
-                message = message.replace(api_key, "[REDACTED]")
+            response_body = error.read()
+            message = _compact_upstream_error(
+                _redacted_upstream_text(response_body.decode("utf-8", errors="replace"), api_key),
+                _redacted_upstream_text(str(error.reason), api_key),
+            )
             retried = f"（已自动重试 {attempt - 1} 次）" if attempt > 1 else ""
             if attempt < max_attempts and error.code in RETRYABLE_STATUS:
                 time.sleep(RETRY_BASE_DELAY * attempt + random.uniform(0, 0.5))
                 continue
-            raise RuntimeError(f"HTTP {error.code}: {message}{retried}") from error
+            raise RuntimeError(_upstream_response_error(
+                message + retried, error, response_body, api_key,
+            )) from error
         except urllib.error.URLError as error:
             reason = getattr(error, "reason", str(error))
             if api_key:
