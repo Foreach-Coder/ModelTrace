@@ -1,64 +1,85 @@
 <section id="workspace-dubias" class="workspace">
   <div class="page-header"><h1>模型指纹测试(Dubias)</h1></div>
-  <div class="mode-tabs" role="tablist" aria-label="Dubias 测试方式">
-    <button class="mode-tab active" data-dubias-mode="manual" type="button" role="tab" aria-selected="true" aria-controls="dubias-manual">手动测试</button>
-    <button class="mode-tab" data-dubias-mode="api" type="button" role="tab" aria-selected="false" aria-controls="dubias-api">API 自动测试</button>
-    <button class="mode-tab" data-dubias-mode="codex" type="button" role="tab" aria-selected="false" aria-controls="dubias-codex">Codex 自动测试</button>
-    <button class="mode-tab" data-dubias-mode="dsh" type="button" role="tab" aria-selected="false" aria-controls="dubias-dsh">DeepSeek Harness 自动测试</button>
+  <div class="modeltrace-tabs" role="tablist" aria-label="Dubias 功能">
+    <button id="dubias-testing-tab" class="modeltrace-tab active" data-dubias-view="testing" type="button" role="tab" aria-selected="true" aria-controls="dubias-testing">指纹测试</button>
+    <button id="dubias-bank-tab" class="modeltrace-tab" data-dubias-view="bank" type="button" role="tab" aria-selected="false" aria-controls="dubias-bank">指纹库查看</button>
   </div>
-  <section id="dubias-manual" class="mode-panel active" role="tabpanel">
-    <div class="panel-toolbar"><strong>三次挑战</strong><button id="dubias-regenerate" class="button secondary" type="button">重新生成</button></div>
-    <div id="dubias-challenges" class="challenge-list"></div>
-    <div class="action-row"><button id="dubias-analyze" class="button primary" type="button" disabled>开始检测</button></div>
+  <section id="dubias-testing" role="tabpanel" aria-labelledby="dubias-testing-tab">
+    <div class="mode-tabs" role="tablist" aria-label="Dubias 测试方式">
+      <button class="mode-tab active" data-dubias-mode="manual" type="button" role="tab" aria-selected="true" aria-controls="dubias-manual">手动测试</button>
+      <button class="mode-tab" data-dubias-mode="api" type="button" role="tab" aria-selected="false" aria-controls="dubias-api">API 自动测试</button>
+      <button class="mode-tab" data-dubias-mode="codex" type="button" role="tab" aria-selected="false" aria-controls="dubias-codex">Codex 自动测试</button>
+      <button class="mode-tab" data-dubias-mode="dsh" type="button" role="tab" aria-selected="false" aria-controls="dubias-dsh">DeepSeek Harness 自动测试</button>
+    </div>
+    <section id="dubias-manual" class="mode-panel active" role="tabpanel">
+      <div class="panel-toolbar"><strong>三次挑战</strong><button id="dubias-regenerate" class="button secondary" type="button">重新生成</button></div>
+      <div id="dubias-challenges" class="challenge-list"></div>
+      <div class="action-row"><button id="dubias-analyze" class="button primary" type="button" disabled>开始检测</button></div>
+    </section>
+    <section id="dubias-api" class="mode-panel" role="tabpanel">
+      <form id="dubias-api-form" class="form-panel">
+        <div class="form-grid two">
+          <label><span>Base URL</span><input id="dubias-base" required placeholder="http://127.0.0.1:8080/v1"></label>
+          <label><span>接口模型名</span><input id="dubias-model" required placeholder="模型名"></label>
+          <label><span>API Key</span><input id="dubias-key" type="password" required autocomplete="off"></label>
+          <label><span>API 协议</span><select id="dubias-protocol"><option value="responses">OpenAI Responses</option><option value="chat_completions">OpenAI Chat Completions</option><option value="messages">Anthropic Messages</option><option value="gemini">Gemini</option></select></label>
+          <label><span>推理强度（可选）</span><input id="dubias-effort" placeholder="接口默认，例如 low、high"></label>
+          <label><span>并发数</span><input id="dubias-concurrency" type="number" min="1" max="3" step="1" value="3" required></label>
+          <label><span>响应方式</span><select id="dubias-stream"><option value="false">JSON</option><option value="true">SSE 流式</option></select></label>
+          <label><span id="dubias-timeout-label">响应超时（秒）</span><input id="dubias-timeout" type="number" min="1" max="600" value="120" required></label>
+        </div>
+        <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
+      </form>
+    </section>
+    <section id="dubias-codex" class="mode-panel" role="tabpanel">
+      <form id="dubias-codex-form" class="form-panel">
+        <div class="form-heading"><strong>使用本机 Codex 登录</strong></div>
+        <div class="form-grid two">
+          <label class="codex-path-field"><span>Codex 可执行文件路径（可选）</span><div class="codex-path-row"><input id="dubias-codex-path" placeholder="自动检测 codex.exe，也可手动填写路径" autocomplete="off"><button id="dubias-codex-detect" class="button secondary" type="button">自动检测</button></div></label>
+          <div id="dubias-codex-status" class="message codex-path-field" hidden role="status" aria-live="polite"></div>
+          <label><span>模型</span><div class="codex-path-row"><input id="dubias-codex-model" list="dubias-codex-models" required maxlength="128" pattern="[A-Za-z0-9._/:-]+" autocomplete="off" placeholder="选择或输入模型"><button id="dubias-codex-refresh" class="button secondary" type="button">刷新模型</button></div></label>
+          <datalist id="dubias-codex-models"></datalist>
+          <label><span>推理强度</span><select id="dubias-codex-effort"><option value="">Codex 默认</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option></select></label>
+          <label><span>并发数</span><input id="dubias-codex-concurrency" type="number" min="1" max="3" step="1" value="3" required></label>
+          <label><span>每题失败重试次数</span><input id="dubias-codex-retries" type="number" min="0" max="3" step="1" value="1" required></label>
+          <label><span>每次尝试超时（秒）</span><input id="dubias-codex-timeout" type="number" min="1" max="600" value="120" required></label>
+        </div>
+        <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
+      </form>
+    </section>
+    <section id="dubias-dsh" class="mode-panel" role="tabpanel">
+      <form id="dubias-dsh-form" class="form-panel">
+        <div class="form-heading"><strong>使用本机 DeepSeek Harness</strong></div>
+        <div class="form-grid two">
+          <label class="codex-path-field"><span>DeepSeek Harness 路径（可选）</span><div class="codex-path-row"><input id="dubias-dsh-path" placeholder="自动检测 dsh.cmd，也可手动填写路径" autocomplete="off"><button id="dubias-dsh-detect" class="button secondary" type="button">自动检测</button></div></label>
+          <div id="dubias-dsh-status" class="message codex-path-field" hidden role="status" aria-live="polite"></div>
+          <label><span>并发数</span><input id="dubias-dsh-concurrency" type="number" min="1" max="3" step="1" value="1" required></label>
+          <label><span>每题失败重试次数</span><input id="dubias-dsh-retries" type="number" min="0" max="3" step="1" value="1" required></label>
+          <label><span>每次尝试超时（秒）</span><input id="dubias-dsh-timeout" type="number" min="1" max="600" value="600" required></label>
+        </div>
+        <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
+      </form>
+    </section>
+    <section id="dubias-progress" class="progress-panel" hidden aria-live="polite">
+      <div class="progress-heading"><strong id="dubias-progress-status"></strong><span id="dubias-progress-count"></span></div>
+      <div class="progress-track"><i id="dubias-progress-fill"></i></div>
+    </section>
+    <section id="dubias-result" class="result-panel" hidden aria-live="polite"></section>
   </section>
-  <section id="dubias-api" class="mode-panel" role="tabpanel">
-    <form id="dubias-api-form" class="form-panel">
+  <section id="dubias-bank" role="tabpanel" aria-labelledby="dubias-bank-tab" hidden>
+    <div class="panel-toolbar"><strong id="dubias-bank-count">支持的模型</strong><button id="dubias-bank-refresh" class="button secondary" type="button">刷新列表</button></div>
+    <div class="form-panel">
       <div class="form-grid two">
-        <label><span>Base URL</span><input id="dubias-base" required placeholder="http://127.0.0.1:8080/v1"></label>
-        <label><span>接口模型名</span><input id="dubias-model" required placeholder="模型名"></label>
-        <label><span>API Key</span><input id="dubias-key" type="password" required autocomplete="off"></label>
-        <label><span>API 协议</span><select id="dubias-protocol"><option value="responses">OpenAI Responses</option><option value="chat_completions">OpenAI Chat Completions</option><option value="messages">Anthropic Messages</option><option value="gemini">Gemini</option></select></label>
-        <label><span>推理强度（可选）</span><input id="dubias-effort" placeholder="接口默认，例如 low、high"></label>
-        <label><span>并发数</span><input id="dubias-concurrency" type="number" min="1" max="3" step="1" value="3" required></label>
-        <label><span>响应方式</span><select id="dubias-stream"><option value="false">JSON</option><option value="true">SSE 流式</option></select></label>
-        <label><span id="dubias-timeout-label">响应超时（秒）</span><input id="dubias-timeout" type="number" min="1" max="600" value="120" required></label>
+        <label><span>搜索模型</span><input id="dubias-bank-search" type="search" placeholder="模型名称、标识或家族" autocomplete="off"></label>
+        <label><span>模型家族</span><select id="dubias-bank-family"><option value="">全部家族</option></select></label>
       </div>
-      <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
-    </form>
-  </section>
-  <section id="dubias-codex" class="mode-panel" role="tabpanel">
-    <form id="dubias-codex-form" class="form-panel">
-      <div class="form-heading"><strong>使用本机 Codex 登录</strong></div>
-      <div class="form-grid two">
-        <label class="codex-path-field"><span>Codex 可执行文件路径（可选）</span><div class="codex-path-row"><input id="dubias-codex-path" placeholder="自动检测 codex.exe，也可手动填写路径" autocomplete="off"><button id="dubias-codex-detect" class="button secondary" type="button">自动检测</button></div></label>
-        <div id="dubias-codex-status" class="message codex-path-field" hidden role="status" aria-live="polite"></div>
-        <label><span>模型</span><div class="codex-path-row"><input id="dubias-codex-model" list="dubias-codex-models" required maxlength="128" pattern="[A-Za-z0-9._/:-]+" autocomplete="off" placeholder="选择或输入模型"><button id="dubias-codex-refresh" class="button secondary" type="button">刷新模型</button></div></label>
-        <datalist id="dubias-codex-models"></datalist>
-        <label><span>推理强度</span><select id="dubias-codex-effort"><option value="">Codex 默认</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option></select></label>
-        <label><span>并发数</span><input id="dubias-codex-concurrency" type="number" min="1" max="3" step="1" value="3" required></label>
-        <label><span>每题失败重试次数</span><input id="dubias-codex-retries" type="number" min="0" max="3" step="1" value="1" required></label>
-        <label><span>每次尝试超时（秒）</span><input id="dubias-codex-timeout" type="number" min="1" max="600" value="120" required></label>
-      </div>
-      <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
-    </form>
-  </section>
-  <section id="dubias-dsh" class="mode-panel" role="tabpanel">
-    <form id="dubias-dsh-form" class="form-panel">
-      <div class="form-heading"><strong>使用本机 DeepSeek Harness</strong></div>
-      <div class="form-grid two">
-        <label class="codex-path-field"><span>DeepSeek Harness 路径（可选）</span><div class="codex-path-row"><input id="dubias-dsh-path" placeholder="自动检测 dsh.cmd，也可手动填写路径" autocomplete="off"><button id="dubias-dsh-detect" class="button secondary" type="button">自动检测</button></div></label>
-        <div id="dubias-dsh-status" class="message codex-path-field" hidden role="status" aria-live="polite"></div>
-        <label><span>并发数</span><input id="dubias-dsh-concurrency" type="number" min="1" max="3" step="1" value="1" required></label>
-        <label><span>每题失败重试次数</span><input id="dubias-dsh-retries" type="number" min="0" max="3" step="1" value="1" required></label>
-        <label><span>每次尝试超时（秒）</span><input id="dubias-dsh-timeout" type="number" min="1" max="600" value="600" required></label>
-      </div>
-      <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
-    </form>
-  </section>
-  <section id="dubias-progress" class="progress-panel" hidden aria-live="polite">
-    <div class="progress-heading"><strong id="dubias-progress-status"></strong><span id="dubias-progress-count"></span></div>
-    <div class="progress-track"><i id="dubias-progress-fill"></i></div>
+      <p id="dubias-bank-version" hidden></p>
+    </div>
+    <div id="dubias-bank-results" class="inventory-panel" hidden>
+      <div class="table-wrap"><table><thead><tr><th>模型名称</th><th>模型标识</th><th>家族</th></tr></thead><tbody id="dubias-bank-rows"></tbody></table></div>
+    </div>
+    <p id="dubias-bank-empty" hidden>没有匹配的模型</p>
   </section>
   <div id="dubias-message" class="message" hidden role="status" aria-live="polite"></div>
-  <section id="dubias-result" class="result-panel" hidden aria-live="polite"></section>
+
 </section>

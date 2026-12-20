@@ -43,6 +43,8 @@ API 测试按所选并发数执行，Codex 测试按顺序执行；最多尝试�
 
 侧边栏的 **模型指纹测试(Dubias)** 是独立检测入口，通过 [Dubias 的 Python SDK（lmfpd）](https://github.com/Ikaleio/dubias/tree/main/sdk/python) 使用其挑战、参考库和评分器，不读取或修改 ModelTrace 指纹库。
 
+页面分为“指纹测试”和“指纹库查看”两个子页签。指纹库查看展示当前评分库的模型名称、模型标识、家族和版本，可搜索或按家族筛选；刷新列表重新读取当前库，沿用 SDK 的缓存及后台更新机制，不调用待测模型。
+
 - **手动测试**：生成三条 Dubias 挑战，粘贴一至三份回答后评分。一至两份有效回答只显示排名，不显示置信度。
 - **API 自动测试**：支持 OpenAI Responses、Chat Completions、Anthropic Messages 和 Gemini；可选择 JSON 或 SSE、推理强度及 1–3 并发。每轮发出三次请求，失败项保留错误摘要；剩余有效回答仍可评分。本入口不自动重试。
 - **Codex 自动测试**：仅支持 Windows，复用本机 Codex 的自动发现、登录检查和模型目录。默认三题并发、每题失败重试一次（可选 0–3 次），重试保持原挑战不变，间隔一秒；每次尝试默认超时 120 秒。推理强度留空时遵循 Codex 默认配置。挑战和评分均使用 Dubias。

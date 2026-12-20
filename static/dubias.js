@@ -6,6 +6,62 @@ let challenges = [];
 let busy = false;
 let codexInitialized = false;
 let dshInitialized = false;
+let bankModels = [];
+
+function renderBank() {
+  const query = byId('dubias-bank-search').value.trim().toLowerCase();
+  const family = byId('dubias-bank-family').value;
+  const models = bankModels.filter(model => (!family || model.family_name === family)
+    && [model.name, model.id, model.family_name].some(value => value.toLowerCase().includes(query)));
+  byId('dubias-bank-count').textContent = `显示 ${models.length} / ${bankModels.length} 个模型`;
+  byId('dubias-bank-rows').innerHTML = models.map(model =>
+    `<tr><td>${escapeHtml(model.name)}</td><td>${escapeHtml(model.id)}</td><td>${escapeHtml(model.family_name)}</td></tr>`).join('');
+  byId('dubias-bank-results').hidden = !models.length;
+  byId('dubias-bank-empty').hidden = Boolean(models.length);
+}
+
+async function loadBank() {
+  if (busy) return;
+  setBusy(true);
+  message('正在加载 Dubias 指纹库，首次使用需要下载……');
+  byId('dubias-bank-results').hidden = true;
+  byId('dubias-bank-empty').hidden = true;
+  byId('dubias-bank-version').hidden = true;
+  byId('dubias-bank-count').textContent = '支持的模型';
+  try {
+    const result = await request('/api/dubias/bank');
+    bankModels = result.models;
+    const family = byId('dubias-bank-family').value;
+    const families = [...new Set(bankModels.map(model => model.family_name))].sort();
+    byId('dubias-bank-family').innerHTML = '<option value="">全部家族</option>'
+      + families.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+    byId('dubias-bank-family').value = families.includes(family) ? family : '';
+    byId('dubias-bank-version').textContent = `指纹库版本：${result.bank_built_at || '未知'}`;
+    byId('dubias-bank-version').hidden = false;
+    renderBank();
+    message('');
+  } catch (error) {
+    bankModels = [];
+    byId('dubias-bank-rows').innerHTML = '';
+    message(error.message, 'error');
+  } finally { setBusy(false); }
+}
+
+workspace.querySelectorAll('[data-dubias-view]').forEach(button => button.addEventListener('click', () => {
+  if (busy) return;
+  const view = button.dataset.dubiasView;
+  workspace.querySelectorAll('[data-dubias-view]').forEach(item => {
+    item.classList.toggle('active', item === button);
+    item.setAttribute('aria-selected', String(item === button));
+  });
+  byId('dubias-testing').hidden = view !== 'testing';
+  byId('dubias-bank').hidden = view !== 'bank';
+  message('');
+  if (view === 'bank') loadBank();
+}));
+byId('dubias-bank-refresh').addEventListener('click', loadBank);
+byId('dubias-bank-search').addEventListener('input', renderBank);
+byId('dubias-bank-family').addEventListener('change', renderBank);
 
 async function request(url, body) {
   const response = await fetch(url, body === undefined ? {} : {

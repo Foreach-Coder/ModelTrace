@@ -28,6 +28,33 @@ class DubiasRouteTests(unittest.TestCase):
         self.assertEqual(len({c['expected_count'] for c in challenges}), 3)
         self.assertTrue(all(292 <= c['expected_count'] <= 332 and c['prompt'] for c in challenges))
 
+    def test_bank_catalog_uses_loaded_scoring_metadata_without_sampling(self):
+        detector = Mock(built_at='fixture-build')
+        detector._scorer.models = [('id-a', 'Model A', 'family-a', 'Family A'),
+                                   ('id-b', None, None, None)]
+        with patch('dubias_routes.load_detector', return_value=detector):
+            response = self.client.get('/api/dubias/bank')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {
+            'bank_built_at': 'fixture-build', 'model_count': 2, 'models': [
+                {'id': 'id-a', 'name': 'Model A', 'family': 'family-a', 'family_name': 'Family A'},
+                {'id': 'id-b', 'name': 'id-b', 'family': '', 'family_name': '未分类'},
+            ],
+        })
+        detector.analyze.assert_not_called()
+        detector.detect.assert_not_called()
+
+    def test_bank_catalog_reports_unavailable_or_incompatible_data(self):
+        with patch('dubias_routes.load_detector', side_effect=RuntimeError('指纹库加载失败')):
+            self.assertEqual(self.client.get('/api/dubias/bank').status_code, 503)
+        for rows in (None, [('missing-fields',)], [(123, None, None, None)]):
+            detector = Mock(built_at='fixture-build')
+            detector._scorer.models = rows
+            with self.subTest(rows=rows), patch('dubias_routes.load_detector', return_value=detector):
+                response = self.client.get('/api/dubias/bank')
+                self.assertEqual(response.status_code, 503)
+                self.assertIn('无法读取', response.get_json()['error'])
+
     def test_analyze_preserves_closed_set_and_partial_result(self):
         analysis = {'decision': 'partial', 'prediction': 'dubias-only', 'probability': None,
                     'used_outputs': 1, 'results': [{'model': 'dubias-only', 'probability': None}]}

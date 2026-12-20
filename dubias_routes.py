@@ -90,6 +90,25 @@ def prepare():
     return jsonify(bank_built_at=detector.built_at)
 
 
+@dubias_blueprint.get('/bank')
+def bank():
+    detector = load_detector()
+    # lmfpd 0.4.0 has no public catalog API. Keep this version-specific access
+    # here so the catalog always describes the same loaded bank as scoring.
+    rows = getattr(getattr(detector, '_scorer', None), 'models', None)
+    if not isinstance(rows, (list, tuple)) or any(
+        not isinstance(row, (list, tuple)) or len(row) != 4
+        or not isinstance(row[0], str) or not row[0]
+        or any(value is not None and not isinstance(value, str) for value in row)
+        for row in rows
+    ):
+        raise RuntimeError('无法读取 Dubias 模型目录，请检查组件版本和指纹库')
+    models = [dict(id=identifier, name=name or identifier,
+                   family=family or '', family_name=family_name or family or '未分类')
+              for identifier, name, family, family_name in rows]
+    return jsonify(models=models, model_count=len(models), bank_built_at=detector.built_at)
+
+
 @dubias_blueprint.post('/analyze')
 def analyze():
     data = payload()
