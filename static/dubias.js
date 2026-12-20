@@ -20,16 +20,18 @@ function renderBank() {
   byId('dubias-bank-empty').hidden = Boolean(models.length);
 }
 
-async function loadBank() {
+async function loadBank(update = false) {
   if (busy) return;
   setBusy(true);
-  message('正在加载 Dubias 指纹库，首次使用需要下载……');
-  byId('dubias-bank-results').hidden = true;
-  byId('dubias-bank-empty').hidden = true;
-  byId('dubias-bank-version').hidden = true;
-  byId('dubias-bank-count').textContent = '支持的模型';
+  message(update ? '正在下载最新指纹库，请稍候……' : '正在加载 Dubias 指纹库，首次使用需要下载……');
+  if (!update) {
+    byId('dubias-bank-results').hidden = true;
+    byId('dubias-bank-empty').hidden = true;
+    byId('dubias-bank-version').hidden = true;
+    byId('dubias-bank-count').textContent = '支持的模型';
+  }
   try {
-    const result = await request('/api/dubias/bank');
+    const result = update ? await request('/api/dubias/bank/update', {}) : await request('/api/dubias/bank');
     bankModels = result.models;
     const family = byId('dubias-bank-family').value;
     const families = [...new Set(bankModels.map(model => model.family_name))].sort();
@@ -39,10 +41,12 @@ async function loadBank() {
     byId('dubias-bank-version').textContent = `指纹库版本：${result.bank_built_at || '未知'}`;
     byId('dubias-bank-version').hidden = false;
     renderBank();
-    message('');
+    message(update ? '指纹库已更新，当前列表已刷新。' : '', 'success');
   } catch (error) {
-    bankModels = [];
-    byId('dubias-bank-rows').innerHTML = '';
+    if (!update) {
+      bankModels = [];
+      byId('dubias-bank-rows').innerHTML = '';
+    }
     message(error.message, 'error');
   } finally { setBusy(false); }
 }
@@ -59,7 +63,8 @@ workspace.querySelectorAll('[data-dubias-view]').forEach(button => button.addEve
   message('');
   if (view === 'bank') loadBank();
 }));
-byId('dubias-bank-refresh').addEventListener('click', loadBank);
+byId('dubias-bank-refresh').addEventListener('click', () => loadBank());
+byId('dubias-bank-update').addEventListener('click', () => loadBank(true));
 byId('dubias-bank-search').addEventListener('input', renderBank);
 byId('dubias-bank-family').addEventListener('change', renderBank);
 

@@ -1,4 +1,7 @@
 import unittest
+import os
+import tempfile
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import httpx
@@ -27,6 +30,63 @@ class DubiasRouteTests(unittest.TestCase):
         self.assertEqual(len(challenges), 3)
         self.assertEqual(len({c['expected_count'] for c in challenges}), 3)
         self.assertTrue(all(292 <= c['expected_count'] <= 332 and c['prompt'] for c in challenges))
+
+    def test_manual_update_downloads_without_cache_and_replaces_only_on_success(self):
+        detector = Mock(built_at='new-build')
+        detector._scorer.models = [('new-model', 'New', 'family', 'Family')]
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory) / 'data.bin'
+            cache.write_bytes(b'old-bank')
+            def download(**options):
+                self.assertEqual(options['source'], 'https://mirror.example/data/')
+                staged = Path(options['cache'])
+                self.assertFalse(staged.exists())
+                self.assertEqual(cache.read_bytes(), b'old-bank')
+                staged.write_bytes(b'new-bank')
+                return detector
+            with patch.dict(os.environ, {'MODELTRACE_DUBIAS_CACHE': str(cache),
+                                         'MODELTRACE_DUBIAS_SOURCE': 'https://mirror.example/data/'}), \
+                    patch('lmfpd.load', side_effect=download):
+                response = self.client.post('/api/dubias/bank/update', json={})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.get_json()['bank_built_at'], 'new-build')
+            self.assertEqual(response.get_json()['models'][0]['id'], 'new-model')
+            self.assertEqual(cache.read_bytes(), b'new-bank')
+            self.assertEqual(list(Path(directory).iterdir()), [cache])
+
+    def test_manual_update_keeps_cache_on_download_validation_or_save_failure(self):
+        detector = Mock(built_at='new-build')
+        detector._scorer.models = [('new-model', 'New', 'family', 'Family')]
+        for failure in ('download', 'metadata', 'missing-file', 'replace'):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                cache = Path(directory) / 'data.bin'
+                cache.write_bytes(b'old-bank')
+                def download(**options):
+                    if failure == 'download':
+                        raise RuntimeError('HTTP 503')
+                    if failure != 'missing-file':
+                        Path(options['cache']).write_bytes(b'new-bank')
+                    if failure == 'metadata':
+                        return object()
+                    return detector
+                original_replace = os.replace
+                def replace(source, destination):
+                    if failure == 'replace':
+                        raise OSError('文件不可写')
+                    original_replace(source, destination)
+                with patch.dict(os.environ, {'MODELTRACE_DUBIAS_CACHE': str(cache), 'MODELTRACE_DUBIAS_SOURCE': ''}), \
+                        patch('lmfpd.load', side_effect=download), patch('dubias_routes.os.replace', side_effect=replace):
+                    response = self.client.post('/api/dubias/bank/update', json={})
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(cache.read_bytes(), b'old-bank')
+                self.assertEqual(list(Path(directory).iterdir()), [cache])
+
+    def test_manual_update_does_not_override_local_data_source(self):
+        with patch.dict(os.environ, {'MODELTRACE_DUBIAS_SOURCE': 'local-bank'}), patch('lmfpd.load') as load:
+            response = self.client.post('/api/dubias/bank/update', json={})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('本地', response.get_json()['error'])
+        load.assert_not_called()
 
     def test_bank_catalog_uses_loaded_scoring_metadata_without_sampling(self):
         detector = Mock(built_at='fixture-build')

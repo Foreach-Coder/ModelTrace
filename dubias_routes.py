@@ -3,6 +3,7 @@
 import importlib
 import math
 import os
+import tempfile
 from pathlib import Path
 from threading import Lock
 
@@ -92,7 +93,10 @@ def prepare():
 
 @dubias_blueprint.get('/bank')
 def bank():
-    detector = load_detector()
+    return jsonify(bank_catalog(load_detector()))
+
+
+def bank_catalog(detector):
     # lmfpd 0.4.0 has no public catalog API. Keep this version-specific access
     # here so the catalog always describes the same loaded bank as scoring.
     rows = getattr(getattr(detector, '_scorer', None), 'models', None)
@@ -106,7 +110,34 @@ def bank():
     models = [dict(id=identifier, name=name or identifier,
                    family=family or '', family_name=family_name or family or '未分类')
               for identifier, name, family, family_name in rows]
-    return jsonify(models=models, model_count=len(models), bank_built_at=detector.built_at)
+    return dict(models=models, model_count=len(models), bank_built_at=detector.built_at)
+
+
+@dubias_blueprint.post('/bank/update')
+def update_bank():
+    source = os.environ.get('MODELTRACE_DUBIAS_SOURCE')
+    if source and not source.lower().startswith(('http://', 'https://')):
+        raise ValueError('当前使用本地指纹库，请更新本地数据后点击“刷新列表”')
+    library = sdk()
+    cache = Path(os.environ.get('MODELTRACE_DUBIAS_CACHE') or _cache)
+    options = {'source': source} if source else {}
+    try:
+        with _load_lock:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            # A missing cache forces a synchronous download through the public
+            # SDK API. Validate and persist before replacing the active cache;
+            # the SDK silently ignores cache-write errors, so check the file.
+            with tempfile.TemporaryDirectory(prefix='.dubias-update-', dir=cache.parent) as directory:
+                staged = Path(directory) / 'data.bin'
+                detector = library.load(cache=str(staged), **options)
+                catalog = bank_catalog(detector)
+                if not staged.is_file() or staged.stat().st_size == 0:
+                    raise OSError('下载完成，但无法保存指纹库')
+                os.replace(staged, cache)
+        return jsonify(**catalog)
+    except Exception as error:
+        detail = _redacted_upstream_text(str(error), '')[:500]
+        raise RuntimeError(f'Dubias 指纹库更新失败，原有指纹库未替换：{detail}') from error
 
 
 @dubias_blueprint.post('/analyze')
