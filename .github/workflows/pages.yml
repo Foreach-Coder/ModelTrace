@@ -1,4 +1,4 @@
-name: Deploy static ModelTrace to GitHub Pages
+name: Deploy static ModelTest to GitHub Pages
 
 on:
   push:

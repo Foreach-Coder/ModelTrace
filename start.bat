@@ -48,7 +48,7 @@ rem Pin both the prefix and staging root so pip configuration cannot relocate .v
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --upgrade --no-user --prefix "%CD%\.venv" --root "%CD:~0,2%/" -r "requirements.txt"
 if errorlevel 1 goto dependencies_failed
 
-echo [3/3] 正在启动 ModelTrace：http://127.0.0.1:7860/
+echo [3/3] 正在启动 ModelTest（一站式模型测试）：http://127.0.0.1:7860/
 echo 运行期间请保留此窗口，按 Ctrl+C 可以停止服务。
 ".venv\Scripts\python.exe" "start.py"
 set "EXIT_CODE=%ERRORLEVEL%"
@@ -79,7 +79,7 @@ echo 请检查上方错误、网络连接及 Python 版本后重试。
 goto failed
 
 :application_failed
-echo [错误] ModelTrace 已退出，退出码：%EXIT_CODE%。请查看上方错误信息。
+echo [错误] ModelTest（一站式模型测试） 已退出，退出码：%EXIT_CODE%。请查看上方错误信息。
 
 :failed
 echo.

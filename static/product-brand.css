@@ -1,0 +1,2 @@
+.product-wordmark { display: flex; flex-direction: column; gap: 2px; line-height: 1.25; }
+.product-tagline { color: var(--muted); font-size: 11px; }
