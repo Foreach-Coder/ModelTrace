@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='repository-link.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='dubias.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='modeltrace.css') }}">
 </head>
 <body>
   <header class="topbar">
@@ -22,68 +23,107 @@
   <div class="layout">
     <aside class="sidebar">
       <nav aria-label="工作区">
-        <button class="nav-button active" data-workspace="test" type="button"><span class="nav-icon">01</span><span><strong>模型测试</strong></span></button>
-        <button class="nav-button" data-workspace="dubias" type="button"><span class="nav-icon">02</span><span><strong>模型测试(Dubias)</strong></span></button>
+        <button class="nav-button active" data-workspace="test" type="button"><span class="nav-icon">01</span><span><strong>模型指纹测试(ModeTrace)</strong></span></button>
+        <button class="nav-button" data-workspace="dubias" type="button"><span class="nav-icon">02</span><span><strong>模型指纹测试(Dubias)</strong></span></button>
         <button class="nav-button" data-workspace="candy" type="button"><span class="nav-icon">03</span><span><strong>糖果测试</strong></span></button>
-        <button class="nav-button" data-workspace="library" type="button"><span class="nav-icon">04</span><span><strong>指纹库管理</strong></span></button>
       </nav>
     </aside>
 
     <main class="main-content">
       <section id="workspace-test" class="workspace active">
-        <div class="page-header"><h1>模型测试</h1><div id="active-bank-badge" class="privacy-badge">{{ unified.model_count }} 个候选模型</div></div>
+        <div class="page-header"><h1>模型指纹测试(ModeTrace)</h1><div id="active-bank-badge" class="privacy-badge">{{ unified.model_count }} 个候选模型</div></div>
 
-        <div class="mode-tabs" role="tablist" aria-label="测试方式">
-          <button class="mode-tab active" data-test-mode="manual" type="button">手动测试</button>
-          <button class="mode-tab" data-test-mode="api" type="button">API 自动测试</button>
-          <button class="mode-tab" data-test-mode="codex" type="button">Codex 自动测试</button>
+        <div class="modeltrace-tabs" role="tablist" aria-label="ModeTrace 功能">
+          <button id="modeltrace-testing-tab" class="modeltrace-tab active" data-modeltrace-view="testing" type="button" role="tab" aria-selected="true" aria-controls="modeltrace-testing">指纹测试</button>
+          <button id="modeltrace-library-tab" class="modeltrace-tab" data-modeltrace-view="library" type="button" role="tab" aria-selected="false" aria-controls="modeltrace-library">指纹库管理</button>
         </div>
+        <section id="modeltrace-testing" role="tabpanel" aria-labelledby="modeltrace-testing-tab">
+          <div class="mode-tabs" role="tablist" aria-label="测试方式">
+            <button class="mode-tab active" data-test-mode="manual" type="button">手动测试</button>
+            <button class="mode-tab" data-test-mode="api" type="button">API 自动测试</button>
+            <button class="mode-tab" data-test-mode="codex" type="button">Codex 自动测试</button>
+          </div>
 
-        <section id="test-manual" class="mode-panel active">
-          <div class="panel-toolbar"><strong>三次挑战</strong><button id="regenerate" class="button secondary" type="button">重新生成</button></div>
-          <div id="challenge-list" class="challenge-list" aria-live="polite"></div>
-          <div class="action-row"><button id="analyze" class="button primary" type="button">计算归因概率</button></div>
-        </section>
-
-        <section id="test-api" class="mode-panel">
-          <form id="api-test-form" class="form-panel">
-            <div class="form-grid two">
-              <label><span>Base URL</span><input id="test-api-base" required placeholder="https://example.com/v1"></label>
-              <label><span>接口模型名</span><input id="test-api-model" required placeholder="模型名"></label>
-              <label><span>API Key</span><input id="test-api-key" type="password" required autocomplete="off"></label>
-              <label><span>温度（可选）</span><input id="test-temperature" type="number" min="0" max="2" step="0.1" placeholder="接口默认"></label>
-              <label><span>并发数</span><input id="test-concurrency" type="number" min="1" max="3" step="1" value="3" required></label>
-            </div>
-            <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
-          </form>
-          <section id="api-test-progress" class="progress-panel" hidden aria-live="polite">
-            <div class="progress-heading"><strong id="api-progress-status">准备测试</strong><span id="api-progress-count">有效 0/3 · 已尝试 0/6</span></div>
-            <div class="progress-track"><i id="api-progress-fill"></i></div>
-            <div id="api-progress-steps" class="progress-steps"></div>
+          <section id="test-manual" class="mode-panel active">
+            <div class="panel-toolbar"><strong>三次挑战</strong><button id="regenerate" class="button secondary" type="button">重新生成</button></div>
+            <div id="challenge-list" class="challenge-list" aria-live="polite"></div>
+            <div class="action-row"><button id="analyze" class="button primary" type="button">计算归因概率</button></div>
           </section>
-        </section>
 
-        <section id="test-codex" class="mode-panel">
-          <form id="codex-test-form" class="form-panel">
-            <div class="form-heading"><strong>使用本机 Codex 登录</strong><span>仅支持 Windows · 最多六次独立挑战，收集三份有效回答</span></div>
-            <div class="form-grid two">
-              <label class="codex-path-field"><span>Codex 可执行文件路径（可选）</span><div class="codex-path-row"><input id="codex-path" type="text" placeholder="自动检测桌面版 codex.exe，也可输入完整路径" autocomplete="off"><button id="codex-detect" class="button secondary" type="button">自动检测</button></div><small>检测后显示完整路径；手动修改后会检查该路径。</small></label>
-              <div id="codex-runtime-status" class="message" hidden role="status" aria-live="polite"></div>
-              <div class="codex-model-field"><label for="codex-model">模型</label><div class="codex-model-row"><input id="codex-model" value="gpt-6-astra" required autocomplete="off"><button id="codex-model-toggle" class="codex-model-control codex-model-toggle" type="button" aria-label="展开模型列表" title="展开模型列表"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button id="codex-model-refresh" class="codex-model-control codex-model-refresh" type="button" aria-label="刷新模型列表" title="刷新模型列表"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5"/></svg></button><div id="codex-model-menu" class="codex-model-menu" role="listbox" hidden></div></div><small id="codex-model-status" hidden aria-live="polite"></small></div>
-              <label><span>推理强度</span><select id="codex-reasoning-effort"><option value="low" selected>low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option></select></label>
-              <label class="codex-config-toggle"><input id="codex-use-user-config" type="checkbox"><span>读取 Codex 用户配置（兼容 Codex++）</span></label>
-            </div>
-            <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
-          </form>
-          <section id="codex-test-progress" class="progress-panel" hidden aria-live="polite">
-            <div class="progress-heading"><strong id="codex-progress-status">准备测试</strong><span id="codex-progress-count">有效 0/3 · 已尝试 0/6</span></div>
-            <div class="progress-track"><i id="codex-progress-fill"></i></div>
-            <div id="codex-progress-steps" class="progress-steps"></div>
+          <section id="test-api" class="mode-panel">
+            <form id="api-test-form" class="form-panel">
+              <div class="form-grid two">
+                <label><span>Base URL</span><input id="test-api-base" required placeholder="https://example.com/v1"></label>
+                <label><span>接口模型名</span><input id="test-api-model" required placeholder="模型名"></label>
+                <label><span>API Key</span><input id="test-api-key" type="password" required autocomplete="off"></label>
+                <label><span>温度（可选）</span><input id="test-temperature" type="number" min="0" max="2" step="0.1" placeholder="接口默认"></label>
+                <label><span>并发数</span><input id="test-concurrency" type="number" min="1" max="3" step="1" value="3" required></label>
+              </div>
+              <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
+            </form>
+            <section id="api-test-progress" class="progress-panel" hidden aria-live="polite">
+              <div class="progress-heading"><strong id="api-progress-status">准备测试</strong><span id="api-progress-count">有效 0/3 · 已尝试 0/6</span></div>
+              <div class="progress-track"><i id="api-progress-fill"></i></div>
+              <div id="api-progress-steps" class="progress-steps"></div>
+            </section>
           </section>
+
+          <section id="test-codex" class="mode-panel">
+            <form id="codex-test-form" class="form-panel">
+              <div class="form-heading"><strong>使用本机 Codex 登录</strong><span>仅支持 Windows · 最多六次独立挑战，收集三份有效回答</span></div>
+              <div class="form-grid two">
+                <label class="codex-path-field"><span>Codex 可执行文件路径（可选）</span><div class="codex-path-row"><input id="codex-path" type="text" placeholder="自动检测桌面版 codex.exe，也可输入完整路径" autocomplete="off"><button id="codex-detect" class="button secondary" type="button">自动检测</button></div><small>检测后显示完整路径；手动修改后会检查该路径。</small></label>
+                <div id="codex-runtime-status" class="message" hidden role="status" aria-live="polite"></div>
+                <div class="codex-model-field"><label for="codex-model">模型</label><div class="codex-model-row"><input id="codex-model" value="gpt-6-astra" required autocomplete="off"><button id="codex-model-toggle" class="codex-model-control codex-model-toggle" type="button" aria-label="展开模型列表" title="展开模型列表"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button id="codex-model-refresh" class="codex-model-control codex-model-refresh" type="button" aria-label="刷新模型列表" title="刷新模型列表"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5"/></svg></button><div id="codex-model-menu" class="codex-model-menu" role="listbox" hidden></div></div><small id="codex-model-status" hidden aria-live="polite"></small></div>
+                <label><span>推理强度</span><select id="codex-reasoning-effort"><option value="low" selected>low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option></select></label>
+                <label class="codex-config-toggle"><input id="codex-use-user-config" type="checkbox"><span>读取 Codex 用户配置（兼容 Codex++）</span></label>
+              </div>
+              <div class="form-footer"><button class="button primary" type="submit">开始测试</button></div>
+            </form>
+            <section id="codex-test-progress" class="progress-panel" hidden aria-live="polite">
+              <div class="progress-heading"><strong id="codex-progress-status">准备测试</strong><span id="codex-progress-count">有效 0/3 · 已尝试 0/6</span></div>
+              <div class="progress-track"><i id="codex-progress-fill"></i></div>
+              <div id="codex-progress-steps" class="progress-steps"></div>
+            </section>
+          </section>
+
+          <div id="test-message" class="message" hidden></div>
+          <section id="result" class="result-panel" hidden aria-live="polite"></section>
         </section>
 
-        <div id="test-message" class="message" hidden></div>
-        <section id="result" class="result-panel" hidden aria-live="polite"></section>
+        <section id="modeltrace-library" role="tabpanel" aria-labelledby="modeltrace-library-tab" hidden>
+          <div class="page-header">
+            <div class="library-actions">
+              <label class="bank-picker"><span>指纹库</span><select id="bank-select">{% for bank_id, item in banks.items() %}<option value="{{ bank_id }}"{% if bank_id == default_bank_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></label>
+              <button id="show-create-bank" class="button secondary" type="button">新建指纹库</button>
+            </div>
+          </div>
+
+          <form id="create-bank-form" class="form-panel compact-form" hidden>
+            <label><span>指纹库名称</span><input id="new-bank-name" required placeholder="例如 Llama"></label>
+            <button class="button primary" type="submit">创建</button>
+          </form>
+
+          <section class="inventory-panel simple-inventory">
+            <div class="form-heading"><strong id="selected-bank-name">{{ bank.label }}</strong></div>
+            <div id="bank-inventory" class="fingerprint-list"></div>
+          </section>
+
+          <form id="auto-enrollment" class="form-panel">
+            <div class="form-heading"><strong>新建指纹</strong></div>
+            <div class="form-grid two">
+              <label><span>Base URL</span><input id="api-base" required placeholder="https://example.com/v1"></label>
+              <label><span>接口模型名</span><input id="api-model" required placeholder="实际请求使用的模型名"></label>
+              <label><span>API Key</span><input id="api-key" type="password" required autocomplete="off"></label>
+              <label><span>指纹名称</span><input id="auto-model" list="model-options" required placeholder="例如 model-version-name"></label>
+              <label><span>采集回答数</span><input id="sample-count" type="number" min="3" max="36" value="36" required></label>
+              <label><span>温度（可选）</span><input id="temperature" type="number" min="0" max="2" step="0.1" placeholder="接口默认"></label>
+            </div>
+            <div class="form-footer"><button class="button primary" type="submit">自动采集并建立指纹</button></div>
+          </form>
+
+          <div id="enrollment-message" class="message" hidden></div>
+        </section>
       </section>
 
       {% include 'dubias.html' %}
@@ -164,40 +204,6 @@
         <template id="candy-answer-disclosure"><details class="candy-answer-disclosure"><summary>查看回答</summary><pre></pre></details></template>
       </section>
 
-      <section id="workspace-library" class="workspace">
-        <div class="page-header">
-          <h1>指纹库管理</h1>
-          <div class="library-actions">
-            <label class="bank-picker"><span>指纹库</span><select id="bank-select">{% for bank_id, item in banks.items() %}<option value="{{ bank_id }}"{% if bank_id == default_bank_id %} selected{% endif %}>{{ item.label }}</option>{% endfor %}</select></label>
-            <button id="show-create-bank" class="button secondary" type="button">新建指纹库</button>
-          </div>
-        </div>
-
-        <form id="create-bank-form" class="form-panel compact-form" hidden>
-          <label><span>指纹库名称</span><input id="new-bank-name" required placeholder="例如 Llama"></label>
-          <button class="button primary" type="submit">创建</button>
-        </form>
-
-        <section class="inventory-panel simple-inventory">
-          <div class="form-heading"><strong id="selected-bank-name">{{ bank.label }}</strong></div>
-          <div id="bank-inventory" class="fingerprint-list"></div>
-        </section>
-
-        <form id="auto-enrollment" class="form-panel">
-          <div class="form-heading"><strong>新建指纹</strong></div>
-          <div class="form-grid two">
-            <label><span>Base URL</span><input id="api-base" required placeholder="https://example.com/v1"></label>
-            <label><span>接口模型名</span><input id="api-model" required placeholder="实际请求使用的模型名"></label>
-            <label><span>API Key</span><input id="api-key" type="password" required autocomplete="off"></label>
-            <label><span>指纹名称</span><input id="auto-model" list="model-options" required placeholder="例如 model-version-name"></label>
-            <label><span>采集回答数</span><input id="sample-count" type="number" min="3" max="36" value="36" required></label>
-            <label><span>温度（可选）</span><input id="temperature" type="number" min="0" max="2" step="0.1" placeholder="接口默认"></label>
-          </div>
-          <div class="form-footer"><button class="button primary" type="submit">自动采集并建立指纹</button></div>
-        </form>
-
-        <div id="enrollment-message" class="message" hidden></div>
-      </section>
     </main>
   </div>
 

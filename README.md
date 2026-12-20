@@ -34,14 +34,14 @@ python -m http.server 8080 -d static
 - **手动测试**：复制三条挑战，分别发送给同一个待测模型，再粘贴每次完整输出。
 - **API 自动测试**：填写 Base URL、API Key、模型名及并发数（默认 `3`）。程序会自动尝试 OpenAI Chat Completions 与 Anthropic Messages 格式，以三份有效回答为目标并发完成归因。
 - **Codex 自动测试**：仅支持 Windows。打开该页签会自动发现桌面版自带的 Codex CLI，并显示完整 `codex.exe` 路径、来源、版本和登录状态；也可手动填写路径。使用当前 Codex 登录，默认模型为 `gpt-6-astra`，推理强度为 `low`。点击“自动检测”会重新发现桌面版 CLI，忽略当前输入路径。
-- **指纹库管理**：可以新建指纹库，或通过 API 为现有指纹库添加模型指纹。
+- **指纹库管理**：位于“模型指纹测试(ModeTrace)”内，与“指纹测试”并列为子页签；可以新建指纹库，或通过 API 为现有指纹库添加模型指纹。
 
 API Key 只用于当前页面发起请求，不写入磁盘。
 API 测试按所选并发数执行，Codex 测试按顺序执行；最多尝试六条挑战，收齐三份有效回答后停止。
 
-## 模型测试(Dubias)
+## 模型指纹测试(Dubias)
 
-侧边栏的 **模型测试(Dubias)** 是独立检测入口，通过 [Dubias 的 Python SDK（lmfpd）](https://github.com/Ikaleio/dubias/tree/main/sdk/python) 使用其挑战、参考库和评分器，不读取或修改 ModelTrace 指纹库。
+侧边栏的 **模型指纹测试(Dubias)** 是独立检测入口，通过 [Dubias 的 Python SDK（lmfpd）](https://github.com/Ikaleio/dubias/tree/main/sdk/python) 使用其挑战、参考库和评分器，不读取或修改 ModelTrace 指纹库。
 
 - **手动测试**：生成三条 Dubias 挑战，粘贴一至三份回答后评分。一至两份有效回答只显示排名，不显示置信度。
 - **API 自动测试**：支持 OpenAI Responses、Chat Completions、Anthropic Messages 和 Gemini；可选择 JSON 或 SSE、推理强度及 1–3 并发。每轮发出三次请求，失败项保留错误摘要；剩余有效回答仍可评分。本入口不自动重试。

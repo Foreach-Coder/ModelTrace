@@ -87,6 +87,16 @@ function activateMode(group, name) {
   if (group === "test" && name === "codex" && !codexUis.test.initialized) initializeCodex("test");
 }
 
+function activateModelTraceView(name) {
+  document.querySelectorAll('[data-modeltrace-view]').forEach((button) => {
+    const selected = button.dataset.modeltraceView === name;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-selected', String(selected));
+  });
+  byId('modeltrace-testing').hidden = name !== 'testing';
+  byId('modeltrace-library').hidden = name !== 'library';
+}
+
 function activateCandyMode(name) {
   document.querySelectorAll("[data-candy-mode]").forEach((item) => item.classList.toggle("active", item.dataset.candyMode === name));
   document.querySelectorAll("#workspace-candy .mode-panel").forEach((item) => item.classList.toggle("active", item.id === `candy-${name}`));
@@ -778,6 +788,7 @@ async function createBank(event) {
 }
 
 document.querySelectorAll("[data-workspace]").forEach((button) => button.addEventListener("click", () => activateWorkspace(button.dataset.workspace)));
+document.querySelectorAll('[data-modeltrace-view]').forEach((button) => button.addEventListener('click', () => activateModelTraceView(button.dataset.modeltraceView)));
 document.querySelectorAll("[data-test-mode]").forEach((button) => button.addEventListener("click", () => activateMode("test", button.dataset.testMode)));
 document.querySelectorAll("[data-candy-mode]").forEach((button) => button.addEventListener("click", () => activateCandyMode(button.dataset.candyMode)));
 byId("bank-select").addEventListener("change", (event) => selectBank(event.target.value));
