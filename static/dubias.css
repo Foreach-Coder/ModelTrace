@@ -1,0 +1,4 @@
+#workspace-dubias .mode-tabs { flex-wrap: wrap; }
+@media (max-width: 640px) {
+  #workspace-dubias .mode-tab { flex: 1 1 40%; }
+}

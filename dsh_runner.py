@@ -1,6 +1,7 @@
 """Discover and run the bundled DeepSeek Harness CLI for one-shot evaluations."""
 
 import json
+import math
 import os
 import re
 import shutil
@@ -472,3 +473,27 @@ def request_dsh_completion_result(
     """Return final text and nullable usage from one isolated DSH request."""
     answer, stdout = _execute_dsh_completion(dsh_path, prompt, timeout)
     return {"text": answer, "usage": _step_usage(stdout)}
+
+
+def request_dubias_dsh_completion(
+    dsh_path: str, prompt: str, timeout: float = 600,
+) -> dict[str, object]:
+    """Reuse the isolated Harness transport, accepting only completed, tool-free samples."""
+    if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 1 <= timeout <= 600:
+        raise ValueError('超时必须为 1–600 秒')
+    answer, stdout = _execute_dsh_completion(dsh_path, prompt, timeout)
+    events = _events(stdout)
+    completed = False
+    session_id = None
+    for event in events:
+        kind, phase = str(event.get('type', '')), str(event.get('phase', ''))
+        if 'tool' in kind.lower() or (kind == 'status' and 'tool' in phase.lower()):
+            raise DshExecutionError('DeepSeek Harness 样本包含工具调用，未采用')
+        if kind == 'status' and phase == 'turn_end':
+            reason = event.get('reason')
+            completed = isinstance(reason, dict) and reason.get('kind') == 'completed'
+        if kind == 'session' and isinstance(event.get('sessionId'), str):
+            session_id = event['sessionId']
+    if not completed:
+        raise DshExecutionError('DeepSeek Harness 未返回完整结束事件，未采用')
+    return {'text': answer, 'usage': _step_usage(stdout), 'transport_session_id': session_id}

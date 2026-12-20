@@ -39,6 +39,31 @@ python -m http.server 8080 -d static
 API Key 只用于当前页面发起请求，不写入磁盘。
 API 测试按所选并发数执行，Codex 测试按顺序执行；最多尝试六条挑战，收齐三份有效回答后停止。
 
+## 模型测试(Dubias)
+
+侧边栏的 **模型测试(Dubias)** 是独立检测入口，通过 [Dubias 的 Python SDK（lmfpd）](https://github.com/Ikaleio/dubias/tree/main/sdk/python) 使用其挑战、参考库和评分器，不读取或修改 ModelTrace 指纹库。
+
+- **手动测试**：生成三条 Dubias 挑战，粘贴一至三份回答后评分。一至两份有效回答只显示排名，不显示置信度。
+- **API 自动测试**：支持 OpenAI Responses、Chat Completions、Anthropic Messages 和 Gemini；可选择 JSON 或 SSE、推理强度及 1–3 并发。每轮发出三次请求，失败项保留错误摘要；剩余有效回答仍可评分。本入口不自动重试。
+- **Codex 自动测试**：仅支持 Windows，复用本机 Codex 的自动发现、登录检查和模型目录。默认三题并发、每题失败重试一次（可选 0–3 次），重试保持原挑战不变，间隔一秒；每次尝试默认超时 120 秒。推理强度留空时遵循 Codex 默认配置。挑战和评分均使用 Dubias。
+- **DeepSeek Harness 自动测试**：仅支持 Windows，自动检测本机 `dsh.cmd`，使用 Harness 桌面版当前模型、推理强度和已有凭据。默认逐题采集，每题失败重试一次，每次尝试超时 600 秒；可调整并发数和重试次数。挑战和评分使用 Dubias SDK，Harness 调用由本项目适配器提供。
+- **结果解释**：结果是 Dubias 库内候选排名，置信度不是模型身份证明，也不能与 ModelTrace v6 的开集归因概率直接比较。无有效回答或数列未通过检查时不显示排名。
+
+Codex 采样按 [Dubias CLI 的实现](https://github.com/Ikaleio/dubias/blob/main/cli/codex-cli.ts) 对齐：每次在新建的空临时目录运行 `codex exec --strict-config --json`，使用只读沙箱、关闭网页搜索，读取用户配置；对完整 JSON 事件流检查工具调用、未知完成项、CLI 错误、退出码及 `turn.completed`，只取最后一条最终回答。成功完成后才用 Dubias 的解析器截取要求数量的整数，不接受被中断的部分输出。临时工作目录会清理，但与上游一样，不使用 `--ephemeral`，Codex 会按自身设置保存会话。进程超时继续使用本项目的 Windows 进程树清理逻辑。原 ModelTrace 的 Codex 测试行为保持不变。
+
+Harness 每题也使用独立的空临时目录，复用只读沙箱和工具禁用配置；只接受正常结束且未调用工具的最终回答，再用 Dubias 数字解析器处理。超时会清理进程树，失败重试保持同一挑战。Harness 会话留存遵循其 CLI 配置。
+
+重新运行 `start.bat` 会安装 `requirements.txt` 中固定版本的 SDK。首次检测下载 Dubias 参考数据到 `.cache/dubias/data.bin`，之后可复用缓存，SDK 默认每天检查更新。模型请求前先检查参考数据可用性。API Key 不写入磁盘，手动和 API 测试的回答不主动保存；本机 CLI 的会话留存遵循上述说明。
+
+企业内网可以先在联网环境完成一次检测，再将 `.cache/dubias/data.bin` 随项目复制过去；也可通过环境变量配置数据来源：
+
+- `MODELTRACE_DUBIAS_CACHE`：指定缓存文件的完整路径。
+- `MODELTRACE_DUBIAS_SOURCE`：指定内部数据镜像 URL，或包含 Dubias `unified_bank.json` 与 `shared_detector.bin` 的本地目录。本地目录模式不会联网，也不能指向 ModelTrace 的 `data/`。
+
+SDK 在有缓存时可以离线评分；无缓存且所有来源不可用时会提示加载失败。JSON 模式的超时覆盖完整响应；SSE 模式只限制首字节等待时间，流开始后没有整轮时间上限。当前集成不包含 Dubias CLI 独有的分词器探测、图片模式及建库命令。纯静态版仍使用 ModelTrace，引入 Dubias 的入口需要 Python 后端。
+
+Dubias 及其 SDK 使用 [MIT 许可证](https://github.com/Ikaleio/dubias/blob/main/LICENSE)。本项目通过公开 SDK 接入，依赖包保留原有许可信息。
+
 ## 指纹库覆盖范围（5 大家族 · 30 个模型）
 
 ```text

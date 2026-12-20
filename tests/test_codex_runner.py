@@ -229,8 +229,9 @@ class CodexModelCatalogTests(RuntimeFixtures):
 
     def run_process(self, args, **kwargs):
         if args[1:3] == ["debug", "models"]:
+            catalog = {"models": [{"slug": "bundled-old-model"}]} if "--bundled" in args else self.catalog
             return subprocess.CompletedProcess(
-                args=args, returncode=0, stdout=json.dumps(self.catalog), stderr=""
+                args=args, returncode=0, stdout=json.dumps(catalog), stderr=""
             )
         return super().run_process(args, **kwargs)
 
@@ -245,12 +246,12 @@ class CodexModelCatalogTests(RuntimeFixtures):
             str(self.codex.resolve()), "debug", "models",
         ])
 
-    def test_isolated_catalog_uses_bundled_models(self):
-        codex_runner.list_codex_models(str(self.codex), use_user_config=False)
-
-        self.assertEqual(self.run.call_args_list[-1].args[0], [
-            str(self.codex.resolve()), "debug", "models", "--bundled",
-        ])
+    def test_default_catalog_refreshes_without_enabling_user_config(self):
+        for model_id in ("new-model", "newer-model"):
+            with self.subTest(model_id=model_id):
+                self.catalog = {"models": [{"slug": model_id, "visibility": "list"}]}
+                models = codex_runner.list_codex_models(str(self.codex))
+                self.assertEqual(models, [{"id": model_id, "label": model_id}])
 
     def test_catalog_rejects_malformed_output(self):
         self.catalog = "not-a-model-catalog"

@@ -76,6 +76,7 @@ function setMessage(element, text, type = "error") {
 function activateWorkspace(name) {
   document.querySelectorAll(".workspace").forEach((item) => item.classList.toggle("active", item.id === `workspace-${name}`));
   document.querySelectorAll("[data-workspace]").forEach((item) => item.classList.toggle("active", item.dataset.workspace === name));
+  byId("topbar-bank-count").hidden = name === "dubias";
 }
 
 function activateMode(group, name) {
